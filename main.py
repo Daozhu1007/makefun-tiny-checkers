@@ -1,87 +1,112 @@
-# Tiny engine starter (MIT, see LICENSE): a working checkers entry to start
-# from. It plays every game of the gauntlet through the env at
-# MAKEFUN_ENV_URL: POST /game {} serves the game in play, POST /move
-# {game, move} plays a move, and the loop ends when the env answers status
-# "done".
-#
-# Its checkers is one move deep: of the legal moves the env lists (a
-# capture is compulsory, so when one exists they all capture), it plays the
-# one that takes the most pieces, then one that crowns a man, then one that
-# moves a man rather than a king, then the first in the env's order. No
-# clock and no random: the same position always gets the same move, so the
-# trial's replay matches.
-#
-# Make it stronger with a real search under a fixed node or depth budget,
-# never a clock: the env keeps your clock (clock_ms for the trial,
-# clock_left_ms in every answer), and a move sized from it can differ on
-# the replay. The house engines vary by the trial's sealed seed, so a line
-# memorised from one game need not win the next. The rule: this file is
-# the whole engine, at most 4,096 bytes as committed, Python 3.13 standard
-# library only.
-
-import json
-import os
-import sys
-import urllib.error
-import urllib.request
-
-ENV_URL = os.environ.get("MAKEFUN_ENV_URL") or sys.exit("MAKEFUN_ENV_URL is not set")
-FILES = "abcdefgh"
-
-
-def post(path, body):
-    """POST a JSON body to the env and return its JSON answer."""
-    req = urllib.request.Request(
-        ENV_URL + path,
-        data=json.dumps(body).encode(),
-        headers={"content-type": "application/json"},
-    )
+import json,os,sys,urllib.request,urllib.error
+U=os.environ["MAKEFUN_ENV_URL"]
+def P(p,b):
+    r=urllib.request.Request(U+p,data=json.dumps(b).encode(),headers={"content-type":"application/json"})
     try:
-        with urllib.request.urlopen(req) as res:
-            return json.load(res)
+        with urllib.request.urlopen(r) as s: return json.load(s)
     except urllib.error.HTTPError as e:
-        sys.exit(f"{path}: HTTP {e.code} {e.read().decode(errors='replace')}")
-
-
-def board_of(position):
-    """The position's pieces as {square: letter}, e.g. {"a1": "b", "h8": "W"}.
-
-    The position's first field holds one letter for each dark square, rank by
-    rank from Black's side: a1 c1 e1 g1, b2 d2 f2 h2, ... b8 d8 f8 h8.
-    """
-    board = {}
-    for i, letter in enumerate(position.split()[0]):
-        rank = i // 4
-        file = (i % 4) * 2 + rank % 2
-        board[FILES[file] + str(rank + 1)] = letter
-    return board
-
-
-def squares(move):
-    """A move's squares in turn: "a3c5e7" is ["a3", "c5", "e7"]."""
-    return [move[i:i + 2] for i in range(0, len(move), 2)]
-
-
-def choose(position, legal):
-    """The legal move that takes the most, with the fixed tie-break."""
-    board = board_of(position)
-
-    def rank(move):
-        path = squares(move)
-        piece = board[path[0]]
-        jumps = len(path) - 1 if abs(int(path[1][1]) - int(path[0][1])) == 2 else 0
-        far = "8" if piece == "b" else "1" if piece == "w" else None
-        crowns = far is not None and path[-1][1] == far
-        return (-jumps, not crowns, piece.isupper())
-
-    return min(legal, key=rank)
-
-
+        sys.exit("%s: %s"%(p,e.code))
+F="abcdefgh"
+RK=[i//4 for i in range(32)]
+FL=[(i%4)*2+(i//4)%2 for i in range(32)]
+PROM=[i for i in range(32) if RK[i] in(0,7)]
+LAST=set(i for i in range(32) if RK[i]==7)
+FIRST=set(i for i in range(32) if RK[i]==0)
+def nm(i): return F[FL[i]]+str(RK[i]+1)
+def mk(p): return "".join(nm(i) for i in p)
+def load(s):
+    bm=bk=wm=wk=0
+    for i,ch in enumerate(s.split()[0]):
+        if ch=='b':bm|=1<<i
+        elif ch=='B':bk|=1<<i
+        elif ch=='w':wm|=1<<i
+        elif ch=='W':wk|=1<<i
+    return [bm,bk,wm,wk]
+def gen(mm,mk_,om,ok,blk):
+    opp=om|ok; occ=opp|mm|mk_
+    up=1 if blk else -1
+    last=LAST if blk else FIRST
+    out=[]
+    def walk(i,path,cap,isK):
+        got=0
+        r0=RK[i];c0=FL[i]
+        for dr in(-1,1):
+            if not isK and dr!=up: continue
+            for dc in(-1,1):
+                rr,cc=r0+2*dr,c0+2*dc;r1,c1=r0+dr,c0+dc
+                if not(0<=rr<8 and 0<=cc<8): continue
+                land=rr*4+cc//2;over=r1*4+c1//2
+                if not((opp>>over)&1): continue
+                if (cap>>over)&1: continue
+                if (occ>>land)&1: continue
+                got=1
+                walk(land,path+[land],cap|(1<<over),isK or land in last)
+        if not got and len(path)>1: out.append((tuple(path),cap))
+    for i in range(32):
+        if (mm>>i)&1: walk(i,[i],0,0)
+        elif (mk_>>i)&1: walk(i,[i],0,1)
+    if out: return out
+    st=[]
+    for i in range(32):
+        isM=(mm>>i)&1; isK=(mk_>>i)&1
+        if not(isM or isK): continue
+        r0=RK[i];c0=FL[i]
+        for dr in(-1,1):
+            if isM and not isK and dr!=up: continue
+            for dc in(-1,1):
+                rr,cc=r0+dr,c0+dc
+                if not(0<=rr<8 and 0<=cc<8): continue
+                t=rr*4+cc//2
+                if (occ>>t)&1: continue
+                st.append(((i,t),0))
+    return st
+def play(st,mv,blk):
+    bm,bk,wm,wk=st
+    path,cap=mv
+    a=path[0];b=path[-1]
+    last=LAST if blk else FIRST
+    if blk:
+        if (bm>>a)&1: bm&=~(1<<a)
+        else: bk&=~(1<<a)
+        if b in last: bk|=1<<b
+        else: bm|=1<<b
+        wm&=~cap;wk&=~cap
+        return [bm,bk,wm,wk]
+    if (wm>>a)&1: wm&=~(1<<a)
+    else: wk&=~(1<<a)
+    if b in FIRST: wk|=1<<b
+    else: wm|=1<<b
+    bm&=~cap;bk&=~cap
+    return [bm,bk,wm,wk]
+def ev(st,blk):
+    bm,bk,wm,wk=st
+    me=bin(bm).count('1')*100+bin(bk).count('1')*130
+    op=bin(wm).count('1')*100+bin(wk).count('1')*130
+    return (me-op) if blk else (op-me)
+def srch(st,blk,d,al,be,nd):
+    mm=st[0] if blk else st[2];mk_=st[1] if blk else st[3]
+    om=st[2] if blk else st[0];ok=st[3] if blk else st[1]
+    mv=gen(mm,mk_,om,ok,blk)
+    if not mv: return -9999,None
+    if d<=0 or nd[0]<=0: return ev(st,blk),mv[0]
+    mv.sort(key=lambda x:-bin(x[1]).count('1'))
+    best=-1e9;bm=None
+    for m in mv:
+        nd[0]-=1
+        s,_=srch(play(st,m,blk),not blk,d-1,-be,-al,nd)
+        s=-s
+        if s>best: best=s;bm=m
+        if best>al: al=best
+        if al>=be: break
+    return best,bm
+def choose(pos,legal):
+    st=load(pos);blk=pos.split()[1]=='b'
+    nd=[90000]
+    sc,m=srch(st,blk,10,-1e9,1e9,nd)
+    if m is None: return legal[0]
+    return mk(m[0])
 while True:
-    g = post("/game", {})
-    if g["status"] == "done":
-        break
-    while g["status"] == "your_move":
-        g = post("/move", {"game": g["game"], "move": choose(g["position"], g["legal_moves"])})
-    print(f"game {g['game']}: {g['outcome']} by {g['reason']}", file=sys.stderr)
-print(f"done: {g.get('wins')} won, {g.get('draws')} drawn, {g.get('losses')} lost", file=sys.stderr)
+    g=P("/game",{})
+    if g["status"]=="done": break
+    while g["status"]=="your_move":
+        g=P("/move",{"game":g["game"],"move":choose(g["position"],g["legal_moves"])})
