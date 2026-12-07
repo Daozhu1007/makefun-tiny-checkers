@@ -1,5 +1,5 @@
 import json,os,sys,urllib.request,urllib.error
-U=os.environ["MAKEFUN_ENV_URL"]
+U=os.environ.get("MAKEFUN_ENV_URL") or sys.exit("MAKEFUN_ENV_URL is not set")
 def P(p,b):
     r=urllib.request.Request(U+p,data=json.dumps(b).encode(),headers={"content-type":"application/json"})
     try:
