@@ -107,18 +107,16 @@ def ev(st,blk):
         i=(bb&-bb).bit_length()-1; bb^=1<<i; s-=165+KING[MIR[i]]
     return s if blk else -s
 
-TT={}
 def srch(st,blk,d,al,be,nd,ncap):
     mm=st[0] if blk else st[2];mk_=st[1] if blk else st[3]
     om=st[2] if blk else st[0];ok=st[3] if blk else st[1]
     mv=gen(mm,mk_,om,ok,blk)
     if not mv: return -30000+d,None
     if d<=0 or nd[0]<=0: return ev(st,blk),None
-    key=(st[0],st[1],st[2],st[3],blk)
-    hint=TT.get(key)
+    # A pure function of the position: captures first, then the longest sequence, then the generator's own
+    # order. No table, because a table's contents depend on which searches ran before this one, and a
+    # replay that reached the same position by a different route would then order moves differently.
     mv.sort(key=lambda x:(-bin(x[1]).count('1'),-len(x[0])))
-    if hint is not None and hint in mv:
-        mv.remove(hint); mv.insert(0,hint)
     best=-30000;bm=None
     for m in mv:
         nd[0]-=1
@@ -127,12 +125,10 @@ def srch(st,blk,d,al,be,nd,ncap):
         if s>best: best=s;bm=m
         if best>al: al=best
         if al>=be: break
-    if bm is not None and len(TT)<200000: TT[key]=bm
     return best,bm
 
 def choose(pos,legal):
     st=load(pos);blk=pos.split()[1]=='b'
-    TT.clear()
     # A fixed node budget, never a clock, so the replay agrees. The budget is set so the widest trees
     # still leave room across a 24-game trial's ~100 moves.
     nd=[120000]
