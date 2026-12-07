@@ -132,9 +132,14 @@ def srch(st,blk,d,al,be,nd,ncap):
 def choose(pos,legal):
     st=load(pos);blk=pos.split()[1]=='b'
     TT.clear()
-    nd=[55000]
+    # A fixed node budget, never a clock, so the replay agrees. The budget is set so the generous
+    # opening (where the tree is widest) still leaves room across a 24-game trial's ~100 moves.
+    nd=[120000]
     best=None
-    for d in range(2,26,2):
+    # Odd depths first: an even-depth search stops after the opponent's reply, which is the horizon
+    # effect that plays a move without seeing what it gives away. Each depth improves on the last, and a
+    # budget cut only discards the depth that did not finish.
+    for d in range(3,26,2):
         sc,m=srch(st,blk,d,-30000,30000,nd,0)
         if m is not None: best=m
         if nd[0]<=0: break
