@@ -127,14 +127,13 @@ def srch(st,blk,d,al,be,nd,ncap):
         if al>=be: break
     return best,bm
 
-def choose(pos,legal,left_ms=360000):
+def choose(pos,legal):
     st=load(pos);blk=pos.split()[1]=='b'
-    # The budget is a count, never a clock, so the replay on a slower machine makes the same moves. But the
-    # clock a trial gives is shared by every move of every game, and a long trial (up to 24 games of 80-160
-    # plies) needs roughly a thousand of them: 360 s over 1500 moves is 0.24 s, so the budget is sized from
-    # that, and it steps down again when the clock the env reports says the trial is running long. The step
-    # is a function of clock_left_ms, which is the same on the replay because the replay is the same game.
-    nd=[22000 if left_ms>180000 else 9000 if left_ms>90000 else 3500]
+    # A FIXED count, never a clock and never anything the env reports: the replay runs on its own machine,
+    # and any decision that reads a time or a leftover budget makes the replay disagree (which is how an
+    # earlier version of this file became nondeterministic and unranked). 12,000 nodes is about 0.16 s a
+    # move here, so a 24-game trial of ~1500 moves stays inside its 360 s whatever the machine.
+    nd=[12000]
     best=None
     # Iterative deepening. A depth is only adopted when it FINISHED: a search cut off by the budget returns
     # the best move of whatever fraction of the tree it reached, and discarding the last depth that
@@ -152,4 +151,4 @@ while True:
     g=P("/game",{})
     if g["status"]=="done": break
     while g["status"]=="your_move":
-        g=P("/move",{"game":g["game"],"move":choose(g["position"],g["legal_moves"],g.get("clock_left_ms",360000))})
+        g=P("/move",{"game":g["game"],"move":choose(g["position"],g["legal_moves"])})
