@@ -9,9 +9,11 @@ def P(p,b):
 F="abcdefgh"
 RK=[i//4 for i in range(32)]
 FL=[(i%4)*2+(i//4)%2 for i in range(32)]
-PROM=[i for i in range(32) if RK[i] in(0,7)]
-LAST=set(i for i in range(32) if RK[i]==7)
-FIRST=set(i for i in range(32) if RK[i]==0)
+LAST=frozenset(i for i in range(32) if RK[i]==7)
+FIRST=frozenset(i for i in range(32) if RK[i]==0)
+MASK=(1<<32)-1
+# The four diagonal steps, as (dr,dc), and the two forward ones per colour.
+STEP=((-1,-1),(-1,1),(1,-1),(1,1))
 def nm(i): return F[FL[i]]+str(RK[i]+1)
 def mk(p): return "".join(nm(i) for i in p)
 def load(s):
@@ -22,89 +24,124 @@ def load(s):
         elif ch=='w':wm|=1<<i
         elif ch=='W':wk|=1<<i
     return [bm,bk,wm,wk]
-def gen(mm,mk_,om,ok,blk):
-    opp=om|ok; occ=opp|mm|mk_
+
+def jumps(i,own,opp,cap,blk,isK,out,path):
+    """Extend path by every capture this piece can make; append complete sequences."""
+    r0=RK[i];c0=FL[i]
     up=1 if blk else -1
-    last=LAST if blk else FIRST
+    got=0
+    for dr in(-1,1):
+        if not isK and dr!=up: continue
+        for dc in(-1,1):
+            rr=r0+2*dr;cc=c0+2*dc
+            if not(0<=rr<8 and 0<=cc<8): continue
+            land=rr*4+cc//2
+            over=(r0+dr)*4+(c0+dc)//2
+            b=1<<over
+            if not(opp&b) or (cap&b): continue
+            if (own|opp)&(1<<land): continue
+            got=1
+            jumps(land,own,opp,cap|b,blk,isK or land in (LAST if blk else FIRST),out,path+[land])
+    if not got and len(path)>1:
+        out.append((tuple(path),cap))
+
+def gen(mm,mk_,om,ok,blk):
+    """Every legal move for the side to move: captures if any exist, else steps."""
+    opp=om|ok
+    occ=opp|mm|mk_
     out=[]
-    def walk(i,path,cap,isK):
-        got=0
-        r0=RK[i];c0=FL[i]
-        for dr in(-1,1):
-            if not isK and dr!=up: continue
-            for dc in(-1,1):
-                rr,cc=r0+2*dr,c0+2*dc;r1,c1=r0+dr,c0+dc
-                if not(0<=rr<8 and 0<=cc<8): continue
-                land=rr*4+cc//2;over=r1*4+c1//2
-                if not((opp>>over)&1): continue
-                if (cap>>over)&1: continue
-                if (occ>>land)&1: continue
-                got=1
-                walk(land,path+[land],cap|(1<<over),isK or land in last)
-        if not got and len(path)>1: out.append((tuple(path),cap))
+    up=1 if blk else -1
+    pcs=mm|mk_
     for i in range(32):
-        if (mm>>i)&1: walk(i,[i],0,0)
-        elif (mk_>>i)&1: walk(i,[i],0,1)
+        if pcs>>i&1:
+            jumps(i,occ,opp,0,blk,bool(mk_>>i&1),out,[i])
     if out: return out
     st=[]
     for i in range(32):
-        isM=(mm>>i)&1; isK=(mk_>>i)&1
+        isM=mm>>i&1; isK=mk_>>i&1
         if not(isM or isK): continue
         r0=RK[i];c0=FL[i]
         for dr in(-1,1):
             if isM and not isK and dr!=up: continue
             for dc in(-1,1):
-                rr,cc=r0+dr,c0+dc
+                rr=r0+dr;cc=c0+dc
                 if not(0<=rr<8 and 0<=cc<8): continue
                 t=rr*4+cc//2
-                if (occ>>t)&1: continue
+                if occ>>t&1: continue
                 st.append(((i,t),0))
     return st
+
 def play(st,mv,blk):
     bm,bk,wm,wk=st
     path,cap=mv
     a=path[0];b=path[-1]
     last=LAST if blk else FIRST
     if blk:
-        if (bm>>a)&1: bm&=~(1<<a)
-        else: bk&=~(1<<a)
+        if bm>>a&1: bm^=1<<a
+        else: bk^=1<<a
         if b in last: bk|=1<<b
         else: bm|=1<<b
-        wm&=~cap;wk&=~cap
-        return [bm,bk,wm,wk]
-    if (wm>>a)&1: wm&=~(1<<a)
-    else: wk&=~(1<<a)
+        return [bm,bk,wm&~cap,wk&~cap]
+    if wm>>a&1: wm^=1<<a
+    else: wk^=1<<a
     if b in FIRST: wk|=1<<b
     else: wm|=1<<b
-    bm&=~cap;bk&=~cap
-    return [bm,bk,wm,wk]
+    return [bm&~cap,bk&~cap,wm,wk]
+
+# Piece-square tables: a man's value rises as it approaches the far rank, a king's falls as it leaves
+# the centre. Values are small compared with a man's 100 so material still dominates.
+MPS=[RK[i]*3 if RK[i]<7 else 20 for i in range(32)]
+KPS=[max(0,7-abs(3-RK[i]))*2+max(0,3-abs(3-FL[i])) for i in range(32)]
+
 def ev(st,blk):
     bm,bk,wm,wk=st
-    me=bin(bm).count('1')*100+bin(bk).count('1')*130
-    op=bin(wm).count('1')*100+bin(wk).count('1')*130
-    return (me-op) if blk else (op-me)
-def srch(st,blk,d,al,be,nd):
+    sc=0
+    for i in range(32):
+        b=1<<i
+        if bm&b: sc+=100+MPS[i]
+        elif bk&b: sc+=130+KPS[i]
+        elif wm&b: sc-=100+MPS[31-i]
+        elif wk&b: sc-=130+KPS[31-i]
+    return sc if blk else -sc
+
+def terminal(st,blk,ncap):
+    """Score for a side with no move, and the 40-ply no-capture draw."""
+    if ncap>=40: return 0
+    return None
+
+def srch(st,blk,d,al,be,nd,ncap):
     mm=st[0] if blk else st[2];mk_=st[1] if blk else st[3]
     om=st[2] if blk else st[0];ok=st[3] if blk else st[1]
     mv=gen(mm,mk_,om,ok,blk)
-    if not mv: return -9999,None
+    if not mv: return -30000+d,None
     if d<=0 or nd[0]<=0: return ev(st,blk),mv[0]
-    mv.sort(key=lambda x:-bin(x[1]).count('1'))
-    best=-1e9;bm=None
+    # captures first, then the longest sequences: the order that makes alpha-beta prune most
+    mv.sort(key=lambda x:(-bin(x[1]).count('1'),-len(x[0])))
+    best=-30000;bm=None
     for m in mv:
         nd[0]-=1
-        s,_=srch(play(st,m,blk),not blk,d-1,-be,-al,nd)
-        s=-s
+        nc=ncap+1 if m[1] else 0
+        t=terminal(st,blk,nc)
+        if t is not None:
+            s,mm2=t,None
+        else:
+            s,_=srch(play(st,m,blk),not blk,d-1,-be,-al,nd,nc)
+            s=-s
         if s>best: best=s;bm=m
         if best>al: al=best
         if al>=be: break
     return best,bm
+
 def choose(pos,legal):
     st=load(pos);blk=pos.split()[1]=='b'
-    nd=[90000]
-    sc,m=srch(st,blk,10,-1e9,1e9,nd)
+    # A fixed node budget, never a clock: the replay must make the same moves, and a search stopped by
+    # the clock stops in a different place on a slower pass, which makes the trial nondeterministic.
+    nd=[8000]
+    sc,m=srch(st,blk,14,-30000,30000,nd,0)
     if m is None: return legal[0]
-    return mk(m[0])
+    t=mk(m[0])
+    return t if t in legal else legal[0]
+
 while True:
     g=P("/game",{})
     if g["status"]=="done": break
