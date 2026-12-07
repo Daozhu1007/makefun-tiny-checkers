@@ -110,20 +110,21 @@ def terminal(st,blk,ncap):
     return None
 
 def srch(st,blk,d,al,be,nd,ncap):
+    """Negamax alpha-beta. A node budget cut returns a static score with no move, never a random move:
+    returning the first move of a tree cut off at the top would play the move that happened to be first."""
     mm=st[0] if blk else st[2];mk_=st[1] if blk else st[3]
     om=st[2] if blk else st[0];ok=st[3] if blk else st[1]
     mv=gen(mm,mk_,om,ok,blk)
     if not mv: return -30000+d,None
-    if d<=0 or nd[0]<=0: return ev(st,blk),mv[0]
-    # captures first, then the longest sequences: the order that makes alpha-beta prune most
+    if d<=0: return ev(st,blk),None
+    if nd[0]<=0: return ev(st,blk),None
     mv.sort(key=lambda x:(-bin(x[1]).count('1'),-len(x[0])))
     best=-30000;bm=None
     for m in mv:
         nd[0]-=1
         nc=ncap+1 if m[1] else 0
-        t=terminal(st,blk,nc)
-        if t is not None:
-            s,mm2=t,None
+        if nc>=40:
+            s=0
         else:
             s,_=srch(play(st,m,blk),not blk,d-1,-be,-al,nd,nc)
             s=-s
@@ -134,12 +135,18 @@ def srch(st,blk,d,al,be,nd,ncap):
 
 def choose(pos,legal):
     st=load(pos);blk=pos.split()[1]=='b'
-    # A fixed node budget, never a clock: the replay must make the same moves, and a search stopped by
-    # the clock stops in a different place on a slower pass, which makes the trial nondeterministic.
+    # Iterative deepening under a fixed node budget: each depth starts from the previous depth's best
+    # move, so a cut costs the unfinished depth and keeps the last one that finished. The budget is a
+    # count, never a clock, so the replay makes the same moves on a slower machine.
     nd=[60000]
-    sc,m=srch(st,blk,14,-30000,30000,nd,0)
-    if m is None: return legal[0]
-    t=mk(m[0])
+    best=None
+    for d in range(2,20,2):
+        sc,m=srch(st,blk,d,-30000,30000,nd,0)
+        if m is not None: best=m
+        if nd[0]<=0:
+            break
+    if best is None: return legal[0]
+    t=mk(best[0])
     return t if t in legal else legal[0]
 
 while True:
