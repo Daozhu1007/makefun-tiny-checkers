@@ -1,5 +1,10 @@
 # tiny-checkers-engine
 
+[![make.fun · tiny-checkers-01-run-20261201](https://make.fun/badge/tiny-checkers-01-run-20261201.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201?utm_source=github&utm_medium=readme&utm_campaign=tiny-checkers-01-run-20261201)
+[![rank](https://make.fun/badge/tiny-checkers-01-run-20261201/Daozhu1007/makefun-tiny-checkers/rank.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=tiny-checkers-01-run-20261201)
+[![reward](https://make.fun/badge/tiny-checkers-01-run-20261201/Daozhu1007/makefun-tiny-checkers/reward.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201?utm_source=github&utm_medium=readme&utm_campaign=tiny-checkers-01-run-20261201)
+
+
 An 8x8 English draughts engine in **3,985 bytes of Python** (the gate is 4,096), playing through the env at
 `MAKEFUN_ENV_URL`. Entered in make.fun's `tiny-checkers-01`.
 
@@ -13,8 +18,8 @@ else. The evaluation is material (a man 100, a king 165) plus a piece-square tab
 shape: a man is worth more the further it has advanced, a man on its own back row is worth a little more again
 because it blocks, and a king is worth the most near the centre.
 
-Measured on the kit's practice instance with `makefun grade-local`: **Elo 681** (1 win, 16 draws, 7 losses over
-24 games), deterministic on replay (`state.json` matched byte for byte), in 115 s of its 360 s clock.
+Measured on the kit's practice instance with `makefun grade-local`: **Elo 673-681** (3 wins, 15 draws, 6 losses on the
+final run; 1 win 16 draws 7 losses on an earlier one), deterministic on replay (`state.json` matched byte for byte), in 115 s of its 360 s clock.
 
 ## What the measurements said
 
