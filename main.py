@@ -115,9 +115,10 @@ def srch(st,blk,d,al,be,nd,ncap):
     if not mv: return -30000+d,None
     if d<=0 or nd[0]<=0: return ev(st,blk),None
     key=(st[0],st[1],st[2],st[3],blk)
-    h=TT.get(key)
-    if h is not None and h[0]>=d: return h[1],h[2]
+    hint=TT.get(key)
     mv.sort(key=lambda x:(-bin(x[1]).count('1'),-len(x[0])))
+    if hint is not None and hint in mv:
+        mv.remove(hint); mv.insert(0,hint)
     best=-30000;bm=None
     for m in mv:
         nd[0]-=1
@@ -126,23 +127,25 @@ def srch(st,blk,d,al,be,nd,ncap):
         if s>best: best=s;bm=m
         if best>al: al=best
         if al>=be: break
-    if len(TT)<300000: TT[key]=(d,best,bm)
+    if bm is not None and len(TT)<200000: TT[key]=bm
     return best,bm
 
 def choose(pos,legal):
     st=load(pos);blk=pos.split()[1]=='b'
     TT.clear()
-    # A fixed node budget, never a clock, so the replay agrees. The budget is set so the generous
-    # opening (where the tree is widest) still leaves room across a 24-game trial's ~100 moves.
+    # A fixed node budget, never a clock, so the replay agrees. The budget is set so the widest trees
+    # still leave room across a 24-game trial's ~100 moves.
     nd=[120000]
     best=None
-    # Odd depths first: an even-depth search stops after the opponent's reply, which is the horizon
-    # effect that plays a move without seeing what it gives away. Each depth improves on the last, and a
-    # budget cut only discards the depth that did not finish.
+    # Iterative deepening. A depth is only adopted when it FINISHED: a search cut off by the budget
+    # returns the best move of whatever fraction of the tree it reached, and discarding the last depth
+    # that completed is the whole point of deepening rather than searching once at a guessed depth.
     for d in range(3,26,2):
+        before=nd[0]
         sc,m=srch(st,blk,d,-30000,30000,nd,0)
-        if m is not None: best=m
-        if nd[0]<=0: break
+        finished=nd[0]>0
+        if finished and m is not None: best=m
+        if not finished: break
     if best is None: return legal[0]
     t=mk(best[0])
     return t if t in legal else legal[0]
