@@ -127,17 +127,19 @@ def srch(st,blk,d,al,be,nd,ncap):
         if al>=be: break
     return best,bm
 
-def choose(pos,legal):
+def choose(pos,legal,left_ms=360000):
     st=load(pos);blk=pos.split()[1]=='b'
-    # A fixed node budget, never a clock, so the replay agrees. The budget is set so the widest trees
-    # still leave room across a 24-game trial's ~100 moves.
-    nd=[120000]
+    # The budget is a count, never a clock, so the replay on a slower machine makes the same moves. But the
+    # clock a trial gives is shared by every move of every game, and a long trial (up to 24 games of 80-160
+    # plies) needs roughly a thousand of them: 360 s over 1500 moves is 0.24 s, so the budget is sized from
+    # that, and it steps down again when the clock the env reports says the trial is running long. The step
+    # is a function of clock_left_ms, which is the same on the replay because the replay is the same game.
+    nd=[22000 if left_ms>180000 else 9000 if left_ms>90000 else 3500]
     best=None
-    # Iterative deepening. A depth is only adopted when it FINISHED: a search cut off by the budget
-    # returns the best move of whatever fraction of the tree it reached, and discarding the last depth
-    # that completed is the whole point of deepening rather than searching once at a guessed depth.
+    # Iterative deepening. A depth is only adopted when it FINISHED: a search cut off by the budget returns
+    # the best move of whatever fraction of the tree it reached, and discarding the last depth that
+    # completed is the whole point of deepening rather than searching once at a guessed depth.
     for d in range(3,26,2):
-        before=nd[0]
         sc,m=srch(st,blk,d,-30000,30000,nd,0)
         finished=nd[0]>0
         if finished and m is not None: best=m
@@ -150,4 +152,4 @@ while True:
     g=P("/game",{})
     if g["status"]=="done": break
     while g["status"]=="your_move":
-        g=P("/move",{"game":g["game"],"move":choose(g["position"],g["legal_moves"])})
+        g=P("/move",{"game":g["game"],"move":choose(g["position"],g["legal_moves"],g.get("clock_left_ms",360000))})
