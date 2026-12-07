@@ -75,21 +75,16 @@ MAN=[ADV[RK[i]]+(3 if RK[i]==0 else 0) for i in range(32)]
 KIN=[16-(abs(3-RK[i])*3+abs(3-FL[i])*2) for i in range(32)]
 
 def ev(st,blk):
-    s=0
-    bb=st[0]
-    while bb:
-        i=(bb&-bb).bit_length()-1;bb^=1<<i;s+=100+MAN[i]
-    bb=st[1]
-    while bb:
-        i=(bb&-bb).bit_length()-1;bb^=1<<i;s+=165+KIN[i]
-    bb=st[2]
-    while bb:
-        i=(bb&-bb).bit_length()-1;bb^=1<<i;s-=100+MAN[MIR[i]]
-    bb=st[3]
-    while bb:
-        i=(bb&-bb).bit_length()-1;bb^=1<<i;s-=165+KIN[MIR[i]]
-    return s if blk else -s
-
+    s=n=0
+    for k in (0,1,2,3):
+        bb=st[k];sg=1 if k<2 else -1;base=100 if k%2==0 else 165
+        while bb:
+            i=(bb&-bb).bit_length()-1;bb^=1<<i
+            s+=sg*(base+(MAN[i] if k%2==0 else KIN[i]) if k<2 else base+(MAN[MIR[i]] if k%2==0 else KIN[MIR[i]]))
+            if k%2==0: n+=1
+    # A lead grows as the board empties: a king against a lone man is a win, and a flat count calls it 65.
+    v=s*(13-n)//4 if n<=12 else s
+    return v if blk else -v
 def srch(st,blk,d,al,be,nd,nc):
     mm=st[0] if blk else st[2];mk_=st[1] if blk else st[3]
     om=st[2] if blk else st[0];ok=st[3] if blk else st[1]
