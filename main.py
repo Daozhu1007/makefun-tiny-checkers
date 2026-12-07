@@ -136,7 +136,7 @@ def choose(pos,legal):
     st=load(pos);blk=pos.split()[1]=='b'
     # A fixed node budget, never a clock: the replay must make the same moves, and a search stopped by
     # the clock stops in a different place on a slower pass, which makes the trial nondeterministic.
-    nd=[8000]
+    nd=[60000]
     sc,m=srch(st,blk,14,-30000,30000,nd,0)
     if m is None: return legal[0]
     t=mk(m[0])
